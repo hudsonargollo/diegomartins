@@ -11,7 +11,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
-const TABS = ['Negócio', 'Impostos', 'Fidelidade', 'Impressoras'] as const;
+const TABS = ['Negócio', 'Agenda', 'Impostos', 'Fidelidade', 'Impressoras'] as const;
 type Tab = typeof TABS[number];
 
 export default function SettingsPage() {
@@ -36,6 +36,7 @@ export default function SettingsPage() {
       </div>
 
       {tab === 'Negócio' && <BusinessSettings />}
+      {tab === 'Agenda' && <BookingSettings />}
       {tab === 'Impostos' && <TaxSettings />}
       {tab === 'Fidelidade' && <LoyaltySettings />}
       {tab === 'Impressoras' && <PrinterSettings />}
@@ -81,8 +82,8 @@ function BusinessSettings() {
               <Input value={form.business_phone} onChange={(e) => setForm({ ...form, business_phone: e.target.value })} />
             </div>
             <div>
-              <Label>CNPJ</Label>
-              <Input value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value })} />
+              <Label>NIT</Label>
+              <Input value={form.gstin} placeholder="NIT / NIE" onChange={(e) => setForm({ ...form, gstin: e.target.value })} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -99,6 +100,189 @@ function BusinessSettings() {
         </form>
       </CardContent>
     </Card>
+  );
+}
+
+function BookingSettings() {
+  const [form, setForm] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get('/settings/booking')
+      .then((res) => setForm(res.data))
+      .catch(() => toast.error('Falha ao carregar a agenda'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      const { data } = await api.put('/settings/booking', form);
+      setForm(data);
+      toast.success('Agenda salva');
+    } catch (err: any) {
+      toast.error(err?.response?.data?.error || 'Falha ao salvar');
+    }
+  }
+
+  if (loading || !form) return <p className="text-sm text-[var(--muted-foreground)]">Carregando...</p>;
+
+  const toggleSlot = (time: string, checked: boolean) => {
+    const times = (form.slotTimes || []).slice().sort();
+    setForm({
+      ...form,
+      slotTimes: checked
+        ? [...times, time].sort()
+        : times.filter((t: string) => t !== time),
+    });
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-4 max-w-lg">
+      <Card>
+        <CardContent className="pt-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              id="booking_enabled"
+              checked={form.enabled}
+              onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
+            />
+            <Label htmlFor="booking_enabled" className="!mb-0">Reservas online ativas</Label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Abrir</Label>
+              <Input type="time" value={form.openTime} onChange={(e) => setForm({ ...form, openTime: e.target.value })} />
+            </div>
+            <div>
+              <Label>Fechar</Label>
+              <Input type="time" value={form.closeTime} onChange={(e) => setForm({ ...form, closeTime: e.target.value })} />
+            </div>
+          </div>
+
+          <div>
+            <Label>Dias</Label>
+            <div className="flex flex-wrap gap-2 mt-1">
+              {[
+                [0, 'Dom'],
+                [1, 'Seg'],
+                [2, 'Ter'],
+                [3, 'Qua'],
+                [4, 'Qui'],
+                [5, 'Sáb'],
+                [6, 'Dom'],
+              ].map(([dow, label]) => {
+                const checked = (form.openDays || []).includes(dow as number);
+                return (
+                  <button
+                    key={dow}
+                    type="button"
+                    onClick={() =>
+                      setForm({
+                        ...form,
+                        openDays: checked
+                          ? form.openDays.filter((d: number) => d !== dow)
+                          : [...form.openDays, dow].sort((a: number, b: number) => a - b),
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                      checked
+                        ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+                        : 'border-[var(--border)] text-[var(--muted-foreground)] hover:bg-[var(--bg-surface-hover)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-[var(--muted-foreground)] mt-1">
+              Apenas estas opções aparecem para o cliente. Sem dia marcado, o agendamento fica indisponível.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="pt-4 space-y-3">
+          <div>
+            <Label>Horários disponíveis</Label>
+            <p className="text-xs text-[var(--muted-foreground)] mb-2">
+              Marque só o que o atendimento abre no dia. Todos os dias marcados usam esta lista.
+            </p>
+            <div className="grid grid-cols-4 gap-2">
+              {[
+                '08:00', '09:00', '10:00', '11:00',
+                '14:00', '15:00', '16:00', '17:00',
+                '18:00', '19:00', '20:00', '21:00',
+              ].map((time) => (
+                <label
+                  key={time}
+                  className={`flex items-center justify-center gap-2 rounded-md border px-2 py-2 text-sm cursor-pointer select-none ${
+                    (form.slotTimes || []).includes(time)
+                      ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                      : 'border-[var(--border)]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="sr-only"
+                    checked={(form.slotTimes || []).includes(time)}
+                    onChange={(e) => toggleSlot(time, e.target.checked)}
+                  />
+                  {time}
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Intervalo padrão (min)</Label>
+              <Input
+                type="number"
+                min={5}
+                step={5}
+                value={form.slotInterval}
+                onChange={(e) => setForm({ ...form, slotInterval: Number(e.target.value) })}
+              />
+            </div>
+            <div>
+              <Label>Antecedente mínimo (min)</Label>
+              <Input
+                type="number"
+                min={0}
+                value={form.leadMinutes}
+                onChange={(e) => setForm({ ...form, leadMinutes: Number(e.target.value) })}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <Label>Agendar até (dias)</Label>
+              <Input
+                type="number"
+                min={1}
+                value={form.advanceDays}
+                onChange={(e) => setForm({ ...form, advanceDays: Number(e.target.value) })}
+              />
+            </div>
+            <div />
+          </div>
+
+          {(form.slotTimes || []).length === 0 && (
+            <p className="text-xs text-[var(--muted-foreground)]">
+              Marque pelo menos um horário para poder salvar.
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
+      <Button type="submit" disabled={(form.slotTimes || []).length === 0}>Salvar agenda</Button>
+    </form>
   );
 }
 

@@ -49,6 +49,8 @@ router.get('/config', (_req: Request, res: Response) => {
         enabled: booking.enabled,
         openTime: booking.openTime,
         closeTime: booking.closeTime,
+        slotTimes: booking.slotTimes ?? [],
+        slotInterval: booking.interval,
         openDays: booking.openDays,
         advanceDays: booking.advanceDays,
         minimumLeadMinutes: booking.leadMinutes,

@@ -309,8 +309,85 @@ function runMigrations(): void {
     migrateToV2();
   }
 
-  // Backfill columns that the original v1 schema lacked.
-  migrateV1ToV2Backfill();
+  // ── Branches (sucursales) ─────────────────────────────────────────────────
+  // Cix Nail Artist PRD — see cixnails PRD-SUCURSALES.md
+  //   CRUD + soft delete; public /api/public/booking/config exposes only
+  //   active branches { id, name, zone, whatsappUrl, mapsUrl, sortOrder }.
+  // Ensure branch storage exists on every install (including pre-branch DBs).
+  // Seed rows use INSERT OR IGNORE so deleted/edited branches stay deleted/edited.
+  const ensureBranchTable = (): void => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS branches (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        zone TEXT,
+        whatsapp_url TEXT,
+        maps_url TEXT,
+        is_active INTEGER DEFAULT 1,
+        sort_order INTEGER DEFAULT 0,
+        deleted_at TEXT,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS idx_branches_active ON branches(is_active);
+      CREATE INDEX IF NOT EXISTS idx_branches_deleted ON branches(deleted_at);
+    `);
+    // Older installs may lack deleted_at — add it before seeding/querying.
+    if (!getColumns(db, 'branches').includes('deleted_at')) {
+      db.exec('ALTER TABLE branches ADD COLUMN deleted_at TEXT');
+    }
+    const seed = [
+      ['dm-branch-central', 'Diego Martins · Centro', 'Zona Centro · Av. Santa Cruz', 'https://wa.me/59167943253', 'https://maps.app.goo.gl/xxxxx1', 1],
+      ['dm-branch-norte', 'Diego Martins · Norte', 'Zona Norte · Av. Bolívar', 'https://wa.me/59167943253', 'https://maps.app.goo.gl/xxxxx2', 2],
+      ['dm-branch-sur', 'Diego Martins · Sur', 'Zona Sur · Av. Gamero', 'https://wa.me/59167943253', 'https://maps.app.goo.gl/xxxxx3', 3],
+    ];
+    const insert = db.prepare(`INSERT OR IGNORE INTO branches (id, name, zone, whatsapp_url, maps_url, is_active, sort_order, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`);
+    for (const [id, name, zone, wa, maps, order] of seed) insert.run(id, name, zone, wa, maps, order, now(), now());
+  };
+
+  // Rewrite only known BR/India placeholder values; leave anything the salon
+  // has actually configured untouched. Runs on every startup (idempotent).
+  function normalizeBoliviaDefaults(): void {
+    const normalize: Record<string, Record<string, string>> = {
+      country:                 { BR: 'BO', IN: 'BO', TH: 'BO', '': 'BO' },
+      currency:                { BRL: 'BOB', INR: 'BOB', THB: 'BOB', '': 'BOB' },
+      currency_symbol:         { 'R$': 'Bs', '₹': 'Bs', '฿': 'Bs', '': 'Bs' },
+      timezone:                { 'America/Sao_Paulo': 'America/La_Paz', 'Asia/Kolkata': 'America/La_Paz', 'Asia/Bangkok': 'America/La_Paz', '': 'America/La_Paz' },
+      state_code:              { '': '' },
+    };
+    const stmt = db.prepare('SELECT value FROM settings WHERE key = ?');
+    const update = db.prepare('UPDATE settings SET value = ?, updated_at = ? WHERE key = ?');
+    for (const [key, map] of Object.entries(normalize)) {
+      const row = stmt.get(key) as { value: string } | undefined;
+      if (!row) continue;
+      const next = map[row.value];
+      if (next !== undefined && next !== row.value) update.run(next, now(), key);
+    }
+  }
+
+  function ensureBookingSlotTimes(): void {
+    const hasKey = (db.prepare('SELECT 1 FROM settings WHERE key = ?').get('booking_slot_times') as any);
+    if (hasKey) return;
+    // Only installs that never configured booking get the default day schedule.
+    const enabled = (db.prepare('SELECT value FROM settings WHERE key = ?').get('booking_enabled') as any)?.value;
+    if (enabled && enabled !== 'true') return;
+    db.prepare(`INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES (?, ?, ?)`)
+      .run('booking_slot_times', '09:00,10:00,11:00,15:00,16:00,17:00,18:00', now());
+  }
+
+  // Ensure branch storage exists on every install (including pre-branch DBs).
+  // Seed rows use INSERT OR IGNORE so deleted/edited branches stay deleted/edited.
+  ensureBranchTable();
+
+  // Booking slot whitelist: fresh installs get it from seedBookingSettings(),
+  // but pre-existing DBs don't have the key at all. Insert-or-ignore so an
+  // explicitly saved value is never overwritten on restart.
+  ensureBookingSlotTimes();
+
+  // Rewrite only known BR/India placeholder values; leave anything the salon
+  // has actually configured untouched. Runs on every startup (idempotent).
+  normalizeBoliviaDefaults();
 
   console.log('[DB] Migrations complete');
 }
@@ -657,6 +734,7 @@ function seedBookingSettings(): void {
   insert('booking_open_time',      '09:00');
   insert('booking_close_time',     '19:00');
   insert('booking_slot_interval',  '30');
+  insert('booking_slot_times',    '09:00,10:00,11:00,15:00,16:00,17:00,18:00');
   insert('booking_open_days',      '1,2,3,4,5,6');
   insert('booking_advance_days',   '45');
   insert('booking_lead_minutes',   '120');

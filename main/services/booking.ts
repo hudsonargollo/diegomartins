@@ -5,6 +5,12 @@ export interface BookingSettings {
   openTime: string;
   closeTime: string;
   interval: number;
+  /**
+   * Whitelist of allowed start times ("09:00", "15:00", ...). When set, the
+   * open/close window is clipped to these times only. Null = use the full
+   * window on the regular interval grid.
+   */
+  slotTimes: string[] | null;
   openDays: number[];
   advanceDays: number;
   leadMinutes: number;
@@ -72,11 +78,20 @@ export function getBookingSettings(): BookingSettings {
     }
   }
 
+  const startTimes = (s.booking_slot_times !== undefined && s.booking_slot_times !== null)
+      ? s.booking_slot_times
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .filter((t) => isValidTime(t))
+      : null;
+
   return {
     enabled: s.booking_enabled !== 'false',
     openTime: s.booking_open_time || '09:00',
     closeTime: s.booking_close_time || '19:00',
     interval: Math.max(5, parseInt(s.booking_slot_interval || '30', 10) || 30),
+    slotTimes: s.booking_slot_times ? startTimes : null,
     openDays: (s.booking_open_days || '1,2,3,4,5,6')
       .split(',')
       .map((d) => parseInt(d.trim(), 10))
@@ -267,6 +282,25 @@ export function getSlots(date: string, durationMinutes: number, ignoreAppointmen
   const open = timeToMinutes(settings.openTime);
   const close = timeToMinutes(settings.closeTime);
   const slots: Slot[] = [];
+
+  // Explicit whitelist (e.g. "09:00,10:00,11:00,15:00,16:00,17:00,18:00")
+  // replaces the regular window/interval grid: only these start times are
+  // offered, on every open day.
+  if (settings.slotTimes) {
+    if (settings.slotTimes.length === 0) return [];
+    for (const time of settings.slotTimes) {
+      const start = timeToMinutes(time);
+      if (start + duration > close) continue;
+      const end = minutesToTime(start + duration);
+      let available = true;
+
+      if (date === nowTz.date && start < nowTz.minutes + settings.leadMinutes) available = false;
+      if (available && hasOverlap(date, time, end, ignoreAppointmentId)) available = false;
+
+      slots.push({ id: `${date}-${time}`, time, available });
+    }
+    return slots;
+  }
 
   for (let start = open; start + duration <= close; start += settings.interval) {
     const time = minutesToTime(start);

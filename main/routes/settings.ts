@@ -25,9 +25,9 @@ function upsertSettings(db: ReturnType<typeof getDatabase>, entries: Record<stri
 function businessShape(s: Record<string, string>) {
   return {
     business_name:   s.business_name   || '',
-    timezone:        s.timezone        || 'America/Sao_Paulo',
-    currency:        s.currency        || 'BRL',
-    country:         s.country         || 'BR',
+    timezone:        s.timezone        || 'America/La_Paz',
+    currency:        s.currency        || 'BOB',
+    country:         s.country         || 'BO',
     gstin:           s.gstin           || '',
     state_code:      s.state_code      || '',
     business_address: s.business_address || '',
@@ -45,7 +45,7 @@ function taxShape(s: Record<string, string>) {
     gstin:                s.gstin           || '',
     state_code:           s.state_code      || '',
     tax_scheme:           s.tax_scheme      || 'regular',
-    country:              s.country         || 'IN',
+    country:              s.country         || 'BO',
     loyalty_enabled:      s.loyalty_enabled === 'true',
     loyalty_expiry_days:  parseInt(s.loyalty_expiry_days  || '365'),
     loyalty_points_per_rs: parseFloat(s.loyalty_points_per_rs || '1'),
@@ -78,6 +78,65 @@ router.put('/business', (req: Request, res: Response) => {
     });
 
     res.json(businessShape(getAllSettings(db)));
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+function bookingShape(s: Record<string, string>) {
+  return {
+    enabled: s.booking_enabled !== 'false',
+    openTime: s.booking_open_time || '09:00',
+    closeTime: s.booking_close_time || '19:00',
+    slotTimes: (s.booking_slot_times || '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+    slotInterval: Math.max(5, parseInt(s.booking_slot_interval || '30', 10) || 30),
+    openDays: (s.booking_open_days || '1,2,3,4,5,6')
+      .split(',')
+      .map((d) => parseInt(d.trim(), 10))
+      .filter((d) => !Number.isNaN(d)),
+    advanceDays: parseInt(s.booking_advance_days || '45', 10) || 45,
+    leadMinutes: parseInt(s.booking_lead_minutes || '120', 10) || 0,
+  };
+}
+
+// ── Specific routes (must come BEFORE /:key wildcard) ─────────────────────
+
+router.get('/booking', (req: Request, res: Response) => {
+  try {
+    const s = getAllSettings(getDatabase());
+    res.json(bookingShape(s));
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.put('/booking', (req: Request, res: Response) => {
+  try {
+    const { enabled, openTime, closeTime, slotTimes, slotInterval, openDays, advanceDays, leadMinutes } = req.body;
+    const times = Array.isArray(slotTimes)
+      ? slotTimes.map((t: unknown) => String(t).trim()).filter((t: string) => /^\d{2}:\d{2}$/.test(t))
+      : [];
+
+    if (times.length === 0) {
+      return res.status(400).json({ error: 'Marque pelo menos um horário disponível' });
+    }
+
+    const db = getDatabase();
+    upsertSettings(db, {
+      booking_enabled: enabled === undefined ? undefined : (enabled ? 'true' : 'false'),
+      booking_open_time: openTime || undefined,
+      booking_close_time: closeTime || undefined,
+      booking_slot_times: times.join(','),
+      booking_slot_interval: slotInterval === undefined ? undefined : String(slotInterval),
+      booking_open_days: openDays === undefined ? undefined : String(openDays),
+      booking_advance_days: advanceDays === undefined ? undefined : String(advanceDays),
+      booking_lead_minutes: leadMinutes === undefined ? undefined : String(leadMinutes),
+    });
+
+    res.json(bookingShape(getAllSettings(db)));
   } catch (error: any) {
     res.status(500).json({ error: error.message });
   }

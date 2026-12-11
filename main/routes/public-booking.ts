@@ -9,6 +9,7 @@ import {
   getSettings,
   getSlots,
 } from '../services/booking';
+import { getDatabase } from '../db';
 
 const router = Router();
 
@@ -37,12 +38,34 @@ function groupServices() {
   return { services, categories };
 }
 
+/** Active branches, ordered by sort_order. Soft-deleted rows are excluded. */
+function getPublicBranches(): { id: string; name: string; zone: string; whatsappUrl: string; mapsUrl: string; sortOrder?: number; isActive?: boolean }[] {
+  const rows = getDatabase()
+    .prepare(`
+      SELECT id, name, zone, whatsapp_url, maps_url, sort_order, is_active
+      FROM branches
+      WHERE deleted_at IS NULL AND is_active = 1
+      ORDER BY COALESCE(sort_order, 0), name
+    `)
+    .all() as any[];
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    zone: r.zone || '',
+    whatsappUrl: r.whatsapp_url || '',
+    mapsUrl: r.maps_url || '',
+    sortOrder: r.sort_order,
+    isActive: Boolean(r.is_active),
+  }));
+}
+
 router.get('/config', (_req: Request, res: Response) => {
   try {
     const settings = getSettings();
     const booking = getBookingSettings();
     const loyalty = getLoyaltyConfig();
     const { services, categories } = groupServices();
+    const branches = getPublicBranches();
 
     res.json({
       booking: {
@@ -70,6 +93,7 @@ router.get('/config', (_req: Request, res: Response) => {
       loyalty,
       services,
       categories,
+      branches,
     });
   } catch (error: any) {
     res.status(500).json({ error: error.message });

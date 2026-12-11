@@ -6,6 +6,27 @@ Latest changes to the Diego Martins POS + public booking app
 Repo state at snapshot: branch `main`, working tree clean, **1 commit ahead of
 `origin/main`** (`c5adf4e` — not pushed yet).
 
+### `149d69c` — feat(booking): restrict public slots to a configurable whitelist
+File: `main/services/booking.ts`, `main/routes/settings.ts`, `main/routes/public-booking.ts`, `main/db.ts`, `frontend/src/app/(dashboard)/settings/page.tsx` (+366/−9)
+
+- `booking.getSlots()` now reads a `booking_slot_times` whitelist ("09:00,10:00,11:00,15:00,16:00,17:00,18:00"). When set, only those starts are offered on every open day, still clipped by `booking_close_time` and still honoring lead time + existing appointments. An empty whitelist returns zero slots (fail closed) instead of silently falling back to the full window.
+- New `GET/PUT /api/settings/booking` so the whitelist is editable in the dashboard; PUT rejects an empty list.
+- Dashboard gained an **Agenda** tab: enabled toggle, open/close, days of week, checkbox grid of available times (08:00–21:00), slot interval, lead time, advance days.
+- Seeded `booking_slot_times` and added `ensureBookingSlotTimes()` (insert-or-ignore) so pre-existing DBs get the default on first boot without overwriting a configured value.
+- Public booking config exposes `slotTimes` + `slotInterval`; `booking-types.ts` types updated, so `/agendar` and the staff `/agenda` create/reschedule forms stay in sync.
+
+### `6e23b05` — feat(booking): add branch picker to the public booking flow
+Files: `main/routes/branches.ts` (new), `frontend/src/components/booking/branch-modal.tsx` (new), `main/routes/index.ts`, `frontend/src/app/agendar/page.tsx`, `frontend/src/lib/booking-types.ts`, `frontend/src/lib/i18n.ts` (+293/−1)
+
+- Branch storage with soft delete (`deleted_at`) so startup reseeding can't revive a deleted branch; CRUD at `/api/branches`.
+- Public config exposes `branches[]`; `/agendar` renders a `BranchModal` with per-branch WhatsApp link + directions (falls back to a direct link when only one branch is active). i18n key `chooseBranch` added.
+- Seeded Centro/Norte/Sur branches.
+
+### `6407183` — fix(settings): use Bolivia defaults instead of India/Brazil fallbacks
+Files: `main/routes/orders.ts` (+2/−2), `main/routes/printers.ts` (+1/−1), `main/services/tax.ts` (+1/−1)
+
+- `country` defaulted to `IN` in three places and the bill template to `R$`. Now `BO` / `Bs`, matching the Santa Cruz location and the settings values already in the DB.
+
 ---
 
 ## 2026-11-21
@@ -153,6 +174,9 @@ admin panel on new bookings, mobile POS layout fixes.
   (owner, deactivated). 2 appointments on record.
 - The log still contains the pre-fix crash-loop (`duplicate column name:
   phone`, 01:01–01:02); every boot since 01:07 is clean.
+- Branch table and `booking_slot_times` exist in the live DB (both
+  insert-or-ignore on boot); `GET /api/settings/booking` returns the
+  whitelist on localhost:3020.
 
 ## Outstanding
 

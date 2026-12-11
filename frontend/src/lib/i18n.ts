@@ -147,6 +147,8 @@ const T = {
   rewardBody3: { es: 'ya está disponible.', pt: 'já está liberado.', en: 'is now available.' },
   newBooking: { es: 'Nueva reserva', pt: 'Novo agendamento', en: 'New booking' },
   reschedule: { es: '¿Necesitas cambiar? Escríbenos por WhatsApp', pt: 'Precisa remarcar? Fale no WhatsApp', en: 'Need to reschedule? Message us on WhatsApp' },
+  // branches
+  chooseBranch: { es: '¿A qué sucursal escribes?', pt: 'Para qual sucursal você quer falar?', en: 'Which branch do you want to reach?' },
   // cart
   yourServices: { es: 'Tus servicios', pt: 'Seus serviços', en: 'Your services' },
   close: { es: 'Cerrar', pt: 'Fechar', en: 'Close' },

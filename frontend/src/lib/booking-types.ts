@@ -15,6 +15,16 @@ export interface BookingCategory {
   icon?: string | null;
 }
 
+export interface BookingBranch {
+  id: string;
+  name: string;
+  zone: string;
+  whatsappUrl: string;
+  mapsUrl: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
 export interface BookingLoyalty {
   enabled: boolean;
   threshold: number;
@@ -47,6 +57,7 @@ export interface BookingConfig {
   loyalty: BookingLoyalty;
   services: BookingService[];
   categories: BookingCategory[];
+  branches: BookingBranch[];
 }
 
 export interface TimeSlot {

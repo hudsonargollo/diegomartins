@@ -1,5 +1,6 @@
 import { Express } from 'express';
 import { authRoutes } from './auth';
+import { branchRoutes } from './branches';
 import { categoryRoutes } from './categories';
 import { productRoutes } from './products';
 import { addonGroupRoutes } from './addon-groups';
@@ -32,6 +33,7 @@ export function registerRoutes(app: Express): void {
   app.use('/api/printers', printerRoutes);
   app.use('/api/db', databaseRoutes);
   app.use('/api/appointments', appointmentRoutes);
+  app.use('/api/branches', branchRoutes);
   app.use('/api/public/booking', publicBookingRoutes);
 
   app.post('/api/tax/preview', async (req, res) => {

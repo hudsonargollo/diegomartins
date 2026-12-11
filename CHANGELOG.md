@@ -177,6 +177,11 @@ admin panel on new bookings, mobile POS layout fixes.
 - Branch table and `booking_slot_times` exist in the live DB (both
   insert-or-ignore on boot); `GET /api/settings/booking` returns the
   whitelist on localhost:3020.
+- Deployed to production (`main`: 149d69c, 6e23b05, 6407183, 66ade1d) and
+  verified over https: `/api/public/booking/config` returns 3 branches and
+  the 7 whitelisted times; `/api/public/booking/slots` returns exactly
+  09:00/10:00/11:00/15:00/16:00/17:00/18:00 and rejects a 12:00 booking;
+  the `/agendar` chunk sha256 matches `frontend/out` (branch picker live).
 
 ## Outstanding
 

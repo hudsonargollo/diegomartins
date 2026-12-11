@@ -187,7 +187,7 @@ export async function calculateTaxPreview(req: any, res: any): Promise<void> {
     });
 
     const tenantInfo: TenantInfo = {
-      country: settings.country || 'IN',
+      country: settings.country || 'BO',
       business_type: settings.business_type || 'salon',
       state_code: settings.state_code || '',
     };
